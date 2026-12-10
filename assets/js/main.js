@@ -15,7 +15,7 @@ L.info = {
   tel:'0444 557751', telLink:'+390444557751',
   indirizzo:'Via Fornace, 19', citta:'36030 Costabissara (VI)',
   maps:'https://goo.gl/maps/xHmBJgUzRxz33J5g7',
-  prenota:'https://www.octotable.com/book/restaurant/420578/welcome',
+  prenota:'https://book.quireserve.com/book/restaurant/420578/welcome',
   ig:'https://www.instagram.com/lefornacidalello/',
   fb:'https://www.facebook.com/lefornacidalello',
   logo:'assets/img/sito/logo.png',
