@@ -1,14 +1,17 @@
-/* Pizzeria da Lello Le Fornaci - gestione consenso cookie (02/11/2026)
+/* Pizzeria da Lello Le Fornaci - gestione consenso cookie (02/11/2026, statistiche aggiunte il 25/12/2026)
    Conforme alle Linee guida cookie del Garante privacy (10/06/2021) e al GDPR:
    - di base il sito usa solo strumenti tecnici (questo file salva la scelta nel browser)
    - i contenuti esterni (es. Google Maps) si caricano SOLO dopo il consenso
+   - le statistiche (Microsoft Clarity e Google Analytics 4) partono SOLO dopo il consenso; con i codici vuoti sono spente
    - "Rifiuta" e "Accetta" hanno lo stesso peso; la X chiude il banner e vale come rifiuto
    - la scelta dura 6 mesi, poi il banner viene riproposto
    - "Preferenze cookie" nel footer riapre il pannello in qualsiasi momento
    Per aggiungere un contenuto esterno: elemento con data-consent="esterni" e data-src="URL" (vedi la mappa in index.html). */
 (function(){
 'use strict';
-var KEY='lello-consenso', VER=1, DURATA=1000*60*60*24*182; /* circa 6 mesi */
+var KEY='lello-consenso', VER=2, DURATA=1000*60*60*24*182; /* circa 6 mesi. VER=2: la scelta va richiesta, ci sono le statistiche */
+var CLARITY='zyp13zminc', GOOGLE='G-R5R9SYZW65'; /* codici pubblici, non sono password */
+var partite=false;
 
 function leggi(){
   try{
@@ -17,9 +20,22 @@ function leggi(){
     return c;
   }catch(_){ return null; }
 }
-function salva(esterni){
-  var c={v:VER,t:Date.now(),esterni:!!esterni};
+function script(src){ var s=document.createElement('script'); s.async=true; s.src=src; document.head.appendChild(s); }
+function statistiche(){
+  if(partite) return; partite=true;
+  if(CLARITY){ window.clarity=window.clarity||function(){ (window.clarity.q=window.clarity.q||[]).push(arguments); }; script('https://www.clarity.ms/tag/'+CLARITY); }
+  if(GOOGLE){ window.dataLayer=window.dataLayer||[]; window.gtag=function(){ window.dataLayer.push(arguments); }; window.gtag('js',new Date()); window.gtag('config',GOOGLE); script('https://www.googletagmanager.com/gtag/js?id='+GOOGLE); }
+}
+function pulisci(){ /* toglie i cookie statistici quando si cambia idea */
+  document.cookie.split(';').forEach(function(c){
+    var n=c.split('=')[0].trim(); if(!/^(_ga|_clck|_clsk)/.test(n)) return;
+    ['','; domain='+location.hostname,'; domain=.'+location.hostname.replace(/^www\./,'')].forEach(function(d){ document.cookie=n+'=; max-age=0; path=/'+d; });
+  });
+}
+function salva(esterni,stat){
+  var c={v:VER,t:Date.now(),esterni:!!esterni,statistiche:!!stat};
   try{ localStorage.setItem(KEY,JSON.stringify(c)); }catch(_){}
+  if(!c.statistiche){ pulisci(); if(partite){ location.reload(); return c; } }
   applica(c); chiudi();
   return c;
 }
@@ -33,6 +49,7 @@ function carica(el){
 }
 function applica(c){
   if(c && c.esterni) document.querySelectorAll('[data-consent="esterni"]').forEach(carica);
+  if(c && c.statistiche) statistiche();
   try{ document.dispatchEvent(new CustomEvent('lello:consenso',{detail:c||{}})); }catch(_){}
 }
 
@@ -44,10 +61,11 @@ function costruisci(){
   box.className='ck'; box.setAttribute('role','dialog'); box.setAttribute('aria-modal','false'); box.setAttribute('aria-labelledby','ck-t');
   box.innerHTML=
     '<button class="ck-x" type="button" aria-label="Chiudi e rifiuta i cookie non necessari" data-ck="no">&times;</button>'+
-    '<p class="ck-t" id="ck-t">Cookie e contenuti esterni</p>'+
-    '<p class="ck-d">Questo sito usa solo cookie tecnici necessari al funzionamento. Con il tuo consenso carichiamo anche contenuti esterni, come la mappa di Google Maps, che possono installare cookie di terze parti. Puoi cambiare idea quando vuoi da <b>Preferenze cookie</b> in fondo alla pagina. <a href="privacy.html#cookie">Leggi l\'informativa</a>.</p>'+
+    '<p class="ck-t" id="ck-t">Cookie, statistiche e mappa</p>'+
+    '<p class="ck-d">Questo sito usa cookie tecnici necessari. Con il tuo consenso usiamo anche cookie statistici, per capire come viene usato il sito, e carichiamo la mappa di Google Maps, che puo\' installare cookie di terze parti. Puoi cambiare idea quando vuoi da <b>Preferenze cookie</b> in fondo alla pagina. <a href="privacy.html#cookie">Leggi l\'informativa</a>.</p>'+
     '<div class="ck-opt" hidden>'+
       '<label class="ck-row"><input type="checkbox" checked disabled><span><b>Necessari</b><small>Servono al funzionamento del sito e a ricordare questa scelta. Sempre attivi.</small></span></label>'+
+      '<label class="ck-row"><input type="checkbox" data-ck-stat><span><b>Statistiche</b><small>Microsoft Clarity e Google Analytics: quante visite ci sono e come si usano le pagine.</small></span></label>'+
       '<label class="ck-row"><input type="checkbox" data-ck-est><span><b>Contenuti esterni</b><small>Google Maps (mappa del locale). Google riceve il tuo indirizzo IP e puo\' usare cookie propri.</small></span></label>'+
     '</div>'+
     '<div class="ck-btns">'+
@@ -59,10 +77,10 @@ function costruisci(){
   box.addEventListener('click',function(e){
     var b=e.target.closest('[data-ck]'); if(!b) return;
     var a=b.getAttribute('data-ck');
-    if(a==='no') salva(false);
-    else if(a==='si') salva(true);
+    if(a==='no') salva(false,false);
+    else if(a==='si') salva(true,true);
     else if(a==='pers') personalizza(true);
-    else if(a==='salva') salva(box.querySelector('[data-ck-est]').checked);
+    else if(a==='salva') salva(box.querySelector('[data-ck-est]').checked,box.querySelector('[data-ck-stat]').checked);
   });
   document.body.appendChild(box);
   return box;
@@ -70,6 +88,7 @@ function costruisci(){
 function personalizza(on){
   var c=leggi();
   box.querySelector('[data-ck-est]').checked=!!(c && c.esterni);
+  box.querySelector('[data-ck-stat]').checked=!!(c && c.statistiche);
   box.querySelector('.ck-opt').hidden=!on;
   box.querySelector('[data-ck="pers"]').hidden=on;
   box.querySelector('[data-ck="salva"]').hidden=!on;
@@ -77,16 +96,16 @@ function personalizza(on){
 function apri(dettagli){
   costruisci(); personalizza(!!dettagli);
   box.classList.add('is-on');
-  try{ box.querySelector(dettagli?'[data-ck-est]':'[data-ck="si"]').focus({preventScroll:true}); }catch(_){}
+  try{ box.querySelector(dettagli?'[data-ck-stat]':'[data-ck="si"]').focus({preventScroll:true}); }catch(_){}
 }
 function chiudi(){ if(box) box.classList.remove('is-on'); }
 
-document.addEventListener('keydown',function(e){ if(e.key==='Escape' && box && box.classList.contains('is-on') && !leggi()) salva(false); });
+document.addEventListener('keydown',function(e){ if(e.key==='Escape' && box && box.classList.contains('is-on') && !leggi()) salva(false,false); });
 document.addEventListener('click',function(e){
   var p=e.target.closest('[data-cookie-prefs]');
   if(p){ e.preventDefault(); apri(true); return; }
   var m=e.target.closest('[data-consent-load]');
-  if(m){ e.preventDefault(); salva(true); }
+  if(m){ e.preventDefault(); var s=leggi(); salva(true,!!(s && s.statistiche)); }
 });
 
 window.LelloConsenso={ apri:apri, stato:leggi };
